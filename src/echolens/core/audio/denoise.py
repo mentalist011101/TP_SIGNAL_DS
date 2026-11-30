@@ -30,8 +30,8 @@ def denoise(signal: FloatArray, config: DenoiseConfig) -> FloatArray:
     de combien on les baisse : à 0,8, une case de bruit garde 20 % de son amplitude
     (−14 dB). À 1,0 on l'efface complètement, ce qui crée des artefacts et abîme la parole.
 
-    Désactivé (enabled = false, valeur par défaut tant que l'ablation n'est pas faite) :
-    renvoie une copie du signal, inchangé.
+    Désactivé (enabled = false, choix de l'ablation C19) : renvoie une copie du signal,
+    inchangé.
     """
     if not config.enabled:
         return signal.copy()

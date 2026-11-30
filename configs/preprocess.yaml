@@ -1,10 +1,12 @@
 # Brique 1 — débruitage (D4), détection de parole (D5) et fenêtres du flux (D8).
 # Ce fichier est la source unique de ces paramètres : entraînement (Kaggle) et inférence (Flask).
 denoise:
-  enabled: false                  # D4 : désactivé tant que l'ablation du sprint 2
-                                  # n'a pas tranché (sans / 0,5 / 0,8 / 1,0)
+  enabled: false                  # D4 (ablation C19) : désactivé. Aucune force ne
+                                  # fait mieux que « sans » : score moyen 0,630 sans,
+                                  # 0,622 à 0,5, 0,604 à 0,8, 0,442 à 1,0
   stationary: true                # un seul profil de bruit pour tout l'extrait
-  prop_decrease: 0.8              # FORCE : le bruit garde 20 % de son amplitude
+  prop_decrease: 0.8              # FORCE, utilisée seulement si enabled: true :
+                                  # le bruit garde 20 % de son amplitude
                                   # (−14 dB). À 1,0 on crée des artefacts et on abîme
                                   # la parole (test de Steve : note réduite à ~33 %)
   n_std_thresh_stationary: 1.5    # SEUIL : est « bruit » ce qui dépasse sa moyenne
