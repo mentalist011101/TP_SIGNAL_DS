@@ -1,0 +1,668 @@
+% Présentation Beamer d'EchoLens, soutenance du 9 décembre 2026.
+% Suit le plan de slides/plan.md. Compilation : pdfLaTeX (Overleaf ou MiKTeX).
+% Tous les chiffres viennent du rapport (training/results/), les figures de report/figures/.
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{tikz}
+% babel : évite le conflit entre le « ; » actif du français et les chemins TikZ
+\usetikzlibrary{arrows.meta,positioning,babel}
+
+\graphicspath{{figures/}}
+
+% ---------- Apparence : bleu du rapport, sobre ----------
+\definecolor{ecbleu}{RGB}{27,94,123}
+\definecolor{ecvert}{RGB}{74,124,58}
+\definecolor{ecgris}{RGB}{95,99,104}
+\definecolor{ecfond}{RGB}{236,242,245}
+
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{structure}{fg=ecbleu}
+\setbeamercolor{frametitle}{fg=ecbleu}
+\setbeamercolor{title}{fg=ecbleu}
+\setbeamercolor{block title}{bg=ecbleu,fg=white}
+\setbeamercolor{block body}{bg=ecfond}
+\setbeamerfont{frametitle}{size=\large,series=\bfseries}
+\setbeamertemplate{itemize items}{\color{ecbleu}$\blacktriangleright$}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox to \paperwidth{%
+    \hspace{1em}\color{ecgris}\tiny EchoLens · INF50101\hfill
+    \insertframenumber{} / \inserttotalframenumber\hspace{1em}}%
+  \vspace{0.6em}}
+
+% Page de partie, au début de chaque section
+\AtBeginSection[]{%
+  \begin{frame}[plain,noframenumbering]
+    \centering\vfill
+    {\color{ecgris}\small Partie \thesection}\par\medskip
+    {\color{ecbleu}\LARGE\bfseries\insertsectionhead}\par
+    \vfill
+  \end{frame}}
+
+% Image centrée qui tient dans la diapositive
+\newcommand{\image}[2][0.78]{%
+  \begin{center}
+    \includegraphics[width=\linewidth,height=#1\textheight,keepaspectratio]{#2}
+  \end{center}}
+
+% Phrase-clé en bas de diapositive
+\newcommand{\retenir}[1]{%
+  \vfill\begin{beamercolorbox}[sep=0.5em,rounded=true]{block body}
+    \small\textbf{À retenir :} #1
+  \end{beamercolorbox}}
+
+\title{EchoLens : analyse multitâche d'un signal audio}
+\subtitle{Parole, émotion et événements sonores}
+\author{FOKOUO SAADIE Luciano \and OYONO Daniella \and TCHUISSEU Serena \and DIFFO DONGMO Steve}
+\institute{INF50101 · Traitement multimédia des données\\
+  Master 2 Data Science · ENSPY\\
+  Sous la supervision du Dr Aurelle TCHAGNA}
+\date{9 décembre 2026}
+
+\begin{document}
+
+% =====================================================================
+% Partie 1 — Problème et objectifs (pas de \section : la partie 2 porte le numéro 2)
+% =====================================================================
+\setcounter{section}{1}
+
+% 1
+\begin{frame}[plain]
+  \titlepage
+\end{frame}
+
+% 2
+\begin{frame}{Un audio, quatre questions}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      Un même enregistrement dit :
+      \begin{itemize}
+        \item \textbf{quelle émotion} ? six classes ;
+        \item \textbf{quel son} ? 50 classes d'ESC-50 ;
+        \item \textbf{quels mots} ? transcription du français ;
+        \item \textbf{qui parle} ? personne enrôlée ou « inconnu ».
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      Le sujet impose :
+      \begin{itemize}
+        \item de comparer \textbf{deux familles} : CNN/CRNN sur spectrogramme
+          et encodeur pré-entraîné ;
+        \item une application \textbf{Flask} en temps réel ou quasi réel.
+      \end{itemize}
+      \medskip
+      Nous avons traité les \textbf{quatre tâches}, là où deux suffisaient.
+    \end{column}
+  \end{columns}
+  \retenir{une chaîne commune, puis un modèle spécialisé par tâche.}
+\end{frame}
+
+% 3
+\begin{frame}{Plan}
+  \begin{enumerate}
+    \item Problème et objectifs
+    \item Signal et représentations
+    \item Données et protocole
+    \item Architecture et modèles
+    \item Application et démonstration
+    \item Résultats
+    \item Conclusion
+  \end{enumerate}
+\end{frame}
+
+% =====================================================================
+\section{Signal et représentations}
+% =====================================================================
+
+% 4
+\begin{frame}{Du fichier au signal : chaque choix est fixé par une mesure}
+  \begin{center}
+    \begin{tikzpicture}[node distance=0.35cm,
+        box/.style={draw=ecbleu,fill=ecfond,rounded corners,align=center,
+          minimum height=1cm,text width=2.4cm,font=\small},
+        off/.style={box,draw=ecgris,dashed,fill=white,text=ecgris},
+        arr/.style={-{Stealth},thick,ecbleu}]
+      \node[box] (a) {Décodage\\ffmpeg};
+      \node[box,right=of a] (b) {Mono\\16 kHz};
+      \node[off,right=of b] (c) {Normalisation\\RMS, débruitage};
+      \node[box,right=of c] (d) {Parole (VAD)\\Silero};
+      \node[box,right=of d] (e) {Découpage\\par tâche};
+      \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d); \draw[arr] (d)--(e);
+    \end{tikzpicture}
+  \end{center}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item 16 kHz : Shannon garde jusqu'à 8 kHz, assez pour la voix.
+        \item \textbf{Silero} : 7,2\,\% de faux positifs, contre 97,6\,\% pour webrtcvad,
+          avec autant de parole retrouvée (91\,\%).
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item \textcolor{ecgris}{En pointillés} : codés et testés, mais écartés.
+        \item Le débruitage fait \textbf{baisser} les scores à toutes les forces
+          (ablation : 0,630 sans, 0,442 à force 1).
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \retenir{rien au-dessus de 8 kHz : certains sons aigus sont perdus.}
+\end{frame}
+
+% 5
+\begin{frame}{Le log-Mel est en dB absolus pour qu'un silence reste un silence}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item STFT : trames de 25 ms, pas de 10 ms, fenêtre de Hann.
+        \item 64 bandes Mel (formule HTK), de 0 à 8 kHz.
+        \item Décibels \textbf{absolus} : un silence vaut $-100$ dB.
+        \item MFCC : 40 coefficients + $\Delta$ + $\Delta\Delta$, pour la référence SVM.
+        \item \textbf{Un seul module} \texttt{core} calcule les features à l'entraînement
+          et dans l'application.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \image[0.72]{analyser_spectrogramme}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Données et protocole}
+% =====================================================================
+
+% 6
+\begin{frame}{Six jeux de données, deux niveaux de test}
+  \small
+  \begin{tabular}{llllr}
+    \toprule
+    Jeu & Contenu & Tâche & Rôle & Fichiers \\
+    \midrule
+    CREMA-D & 91 acteurs anglophones & Émotions & Entraînement, test & 7\,442 \\
+    RAVDESS & 24 acteurs anglophones & Émotions & Entraînement, test & 1\,440 \\
+    ESC-50 & 50 classes de sons & Événements & 5 folds officiels & 2\,000 \\
+    CaFE & 12 acteurs québécois & Émotions & \textbf{Hors domaine} & 936 \\
+    OpenSLR 57 & Français, accents africains & Texte, locuteur & Test seulement & 16\,656 \\
+    Nos voix & 1 membre, consentement & Toutes & Démonstration & 34 \\
+    \bottomrule
+  \end{tabular}
+  \medskip
+  \begin{itemize}
+    \item Six émotions communes : neutre, joie, tristesse, colère, peur, dégoût.
+    \item \textbf{En domaine} : mêmes corpus, autres acteurs.
+      \textbf{Hors domaine} : autre langue ou autre accent.
+  \end{itemize}
+\end{frame}
+
+% 7
+\begin{frame}{Un protocole sans fuite, vérifié par des tests automatiques}
+  \begin{itemize}
+    \item \textbf{Découpage par acteur} : aucun acteur à la fois à l'entraînement et au test
+      (test : 18 acteurs, 9 femmes et 9 hommes).
+    \item \textbf{Folds d'ESC-50 jamais remélangés} : deux morceaux d'un même enregistrement
+      ne tombent pas des deux côtés.
+    \item \textbf{Standardisation calculée sur l'entraînement seul}.
+    \item \textbf{Comparaisons} : F1 macro, IC à 95\,\% par bootstrap,
+      test de McNemar, correction de Holm.
+    \item Trois graines par modèle : moyenne $\pm$ écart-type.
+  \end{itemize}
+  \retenir{chaque règle est un test du dépôt, lancé à chaque modification du code.}
+\end{frame}
+
+% =====================================================================
+\section{Architecture et modèles}
+% =====================================================================
+
+% 8
+\begin{frame}{Architecture IA : préparer, construire et choisir, puis utiliser}
+  \image[0.8]{architecture-ia}
+  \vspace{-0.5em}
+  {\small Le \textbf{registre} (\texttt{configs/registry.yaml}) relie l'entraînement à
+  l'application : changer de modèle = changer une ligne.}
+\end{frame}
+
+% 9
+\begin{frame}{Quatre couches, une seule direction}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \image[0.8]{uml-composants}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+        \item \textbf{web} (React) : ne calcule rien, parle seulement à l'API.
+        \item \textbf{api} (Flask, OpenAPI) : traduit HTTP en appels.
+        \item \textbf{services} : analyses, registre, base SQLite.
+        \item \textbf{core} : calcul pur ; installé tel quel sur Kaggle.
+      \end{itemize}
+      \medskip
+      {\small Une couche n'appelle jamais une couche au-dessus d'elle.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 10
+\begin{frame}{Famille A : CNN et CRNN appris de zéro sur le log-Mel}
+  \begin{center}
+    \begin{tikzpicture}[node distance=0.3cm,
+        box/.style={draw=ecbleu,fill=ecfond,rounded corners,align=center,
+          minimum height=0.9cm,font=\footnotesize},
+        arr/.style={-{Stealth},thick,ecbleu}]
+      \node[box] (in) {Log-Mel\\$64\times T$};
+      \node[box,right=of in] (b) {4 blocs : conv $3\times3$, BatchNorm,\\ReLU, max-pooling (32 à 256 filtres)};
+      \node[box,above right=0.1cm and 0.5cm of b] (cnn) {CNN : moyenne\\fréquence et temps};
+      \node[box,below right=0.1cm and 0.5cm of b] (crnn) {CRNN : BiGRU\\+ attention};
+      \node[box,right=2.9cm of b] (out) {Dropout\\Linéaire, $K$ classes};
+      \draw[arr] (in)--(b); \draw[arr] (b.east)--(cnn.west); \draw[arr] (b.east)--(crnn.west);
+      \draw[arr] (cnn.east)--(out); \draw[arr] (crnn.east)--(out);
+    \end{tikzpicture}
+  \end{center}
+  \begin{itemize}
+    \item Moins d'\textbf{un million} de paramètres, moins de 3 Mo.
+    \item Augmentations : gain $\pm6$ dB, décalage, SpecAugment, mixup.
+    \item AdamW, cosinus sur 150 époques, \textbf{sans arrêt anticipé} : il coupait le CNN
+      à 0,659 au lieu de 0,767.
+  \end{itemize}
+\end{frame}
+
+% 11
+\begin{frame}{Famille B : on gèle l'encodeur, on n'apprend qu'une petite tête}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \begin{tikzpicture}[node distance=0.25cm,
+          box/.style={draw=ecbleu,fill=ecfond,rounded corners,align=center,
+            text width=5.2cm,minimum height=0.7cm,font=\footnotesize},
+          gel/.style={box,dashed,fill=white},
+          app/.style={box,fill=ecvert!20,draw=ecvert},
+          arr/.style={-{Stealth},thick,ecbleu}]
+        \node[box] (a) {Audio mono 16 kHz};
+        \node[gel,below=of a] (b) {Encodeur gelé : wav2vec 2.0, mHuBERT-147 ou Whisper};
+        \node[gel,below=of b] (c) {Moyenne dans le temps, couche par couche};
+        \node[app,below=of c] (d) {Somme pondérée apprise des couches};
+        \node[app,below=of d] (e) {MLP, 256 neurones};
+        \node[box,below=of e] (f) {Probabilités calibrées};
+        \foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\x)--(\y);
+      \end{tikzpicture}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item Encodeurs pré-entraînés sur des \textbf{centaines de milliers d'heures}.
+        \item Seule la tête est apprise : \textbf{130\,000 à 145\,000} paramètres
+          \textcolor{ecvert}{(en vert)}.
+        \item Les poids des couches montrent que les couches
+          \textbf{intermédiaires} servent le plus.
+        \item Calibration par température : $p_k = \mathrm{softmax}(z/T)_k$.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 12
+\begin{frame}{Transcription et locuteur : des modèles existants, évalués sur le français africain}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Transcription}
+        \begin{itemize}
+          \item Whisper \textbf{base} (74 M) et \textbf{small} (244 M).
+          \item faster-whisper, poids sur 8 bits pour le CPU.
+          \item Français imposé, faisceau de largeur 5.
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{block}{Locuteur}
+        \begin{itemize}
+          \item ECAPA-TDNN : empreinte de 192 valeurs.
+          \item Similarité cosinus avec chaque voix enrôlée.
+          \item Sous le seuil $\tau = 0{,}5485$ : « inconnu ».
+          \item Enrôlement seulement avec \textbf{consentement}.
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Application et démonstration}
+% =====================================================================
+
+% 13
+\begin{frame}{Une application web, du fichier au résultat}
+  \begin{columns}[c]
+    \begin{column}{0.58\textwidth}
+      \image[0.8]{web_resultat_parole_clair}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}
+        \item \textbf{Analyser} : importer ou enregistrer, choisir les tâches et le profil.
+        \item \textbf{Résultat} : spectrogramme, probabilités calibrées, frise temporelle.
+        \item « \textbf{Hésite entre} X et Y » quand l'écart est sous 10 points.
+        \item \textbf{Historique}, export JSON, CSV, PDF.
+        \item \textbf{Direct}, Comparer, Modèles, Locuteurs.
+      \end{itemize}
+      \medskip
+      {\small L'interface ne calcule rien : le serveur fait tout.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 14
+\begin{frame}[plain]
+  \centering\vfill
+  {\color{ecbleu}\Huge\bfseries Démonstration}\par\bigskip
+  {\color{ecgris}Analyser $\rightarrow$ Résultat $\rightarrow$ Direct $\rightarrow$ Historique}
+  \vfill
+\end{frame}
+
+% =====================================================================
+\section{Résultats}
+% =====================================================================
+
+% 15
+\begin{frame}{Comment on mesure}
+  \begin{itemize}
+    \item \textbf{F1 macro} : moyenne du F1 de chaque classe ; une classe rare pèse autant
+      qu'une classe fréquente.
+      \[ F1_k = \frac{2\,P_k R_k}{P_k + R_k}, \qquad
+         F1_{\text{macro}} = \frac{1}{K}\sum_{k} F1_k \]
+    \item \textbf{WER} : $(S + D + I) / N$, la part de mots mal transcrits.
+    \item \textbf{EER} : le taux d'erreur quand imposteurs acceptés = vraies voix rejetées.
+    \item \textbf{RTF} : temps de calcul / durée du son. En direct, il faut
+      $\mathrm{RTF} < 0{,}5 / 2 = 0{,}25$.
+  \end{itemize}
+  \retenir{un écart ne compte que si McNemar (avec Holm) donne $p < 0{,}05$.}
+\end{frame}
+
+% 16
+\begin{frame}{Événements sonores : le CRNN fait jeu égal avec Whisper}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \image[0.78]{fig_esc50_f1}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item Les réseaux \textbf{doublent} la référence SVM (0,403).
+        \item CRNN 0,827 et Whisper 0,830 : \textbf{égalité}, McNemar $p = 0{,}33$.
+        \item Exactitude 83\,\%, proche de l'oreille humaine (81,3\,\%).
+        \item Whisper $>$ mHuBERT $>$ wav2vec 2.0 : \textbf{H3 confirmée}.
+        \item CRNN $>$ CNN ($p = 5\cdot10^{-7}$) : \textbf{H4 infirmée} ici.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 17
+\begin{frame}{Émotions : la famille B gagne de 7 à 10 points}
+  \begin{columns}[c]
+    \begin{column}{0.5\textwidth}
+      \image[0.78]{fig_emotions_f1}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item Test : 1\,324 extraits, 18 acteurs jamais vus.
+        \item Whisper 0,753 contre CRNN 0,668 :
+          $p = 2\cdot10^{-7}$. \textbf{H1 confirmée}.
+        \item CRNN $>$ CNN : \textbf{H4 confirmée} pour les émotions.
+        \item Entre les trois têtes B : pas d'écart significatif ($p \geq 0{,}29$).
+        \item Erreur fréquente : la peur et la tristesse.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 18
+\begin{frame}{Sur le français de CaFE, seul mHuBERT-147 résiste}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \image[0.75]{fig_cafe_f1}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+        \item Sans réentraînement, 792 extraits, 12 acteurs.
+        \item CNN et CRNN : 0,28 et 0,32, presque le hasard.
+        \item wav2vec 2.0 et Whisper perdent environ 30 points.
+        \item \textbf{mHuBERT} ne perd que 9 points (0,674).
+        \item Écart avec wav2vec 2.0 : $+0{,}212$, IC $[0{,}166 ; 0{,}257]$.
+          \textbf{H2 confirmée}.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \retenir{pour des voix francophones, mHuBERT serait le meilleur choix.}
+\end{frame}
+
+% 19
+\begin{frame}{Transcription et locuteur sur le français africain}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \small
+      \begin{tabular}{lccc}
+        \toprule
+        & WER test & WER Yaoundé & RTF CPU \\
+        \midrule
+        Whisper base & 27,9\,\% & 50,5\,\% & 0,17 \\
+        Whisper small & \textbf{14,4\,\%} & \textbf{34,5\,\%} & 0,52 \\
+        \bottomrule
+      \end{tabular}
+      \medskip
+      \begin{itemize}
+        \item small divise les erreurs par deux : profil Qualité.
+        \item base, trois fois plus rapide : profil Temps réel.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \small
+      \begin{tabular}{lc}
+        \toprule
+        ECAPA-TDNN & \\
+        \midrule
+        Bonne personne & \textbf{97,9\,\%} \\
+        EER & 3,0\,\% \\
+        Inconnus rejetés & 93,8\,\% \\
+        \bottomrule
+      \end{tabular}
+      \medskip
+      \begin{itemize}
+        \item mHuBERT ne fait que 74,2\,\%.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 20
+\begin{frame}{Seuls les CRNN tiennent le temps réel}
+  \begin{columns}[c]
+    \begin{column}{0.55\textwidth}
+      \image[0.7]{fig_latence}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \begin{itemize}
+        \item RTF p95 sur 2 s : CRNN \textbf{0,08} et \textbf{0,17}, Whisper \textbf{2,1}.
+        \item Direct mesuré : 221 ms par fenêtre au p95, soit \textbf{RTF 0,11}.
+        \item Sur un portable de 2015 \textbf{sans GPU}.
+        \item Sur les sons, le CRNN est 50 fois plus rapide pour le même score.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \retenir{profil Temps réel = CRNN ; profil Qualité = têtes Whisper.}
+\end{frame}
+
+% 21
+\begin{frame}{Que regarde le modèle ? Des probabilités qu'on peut croire}
+  \image[0.4]{esc50_crnn_attention_examples}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \begin{itemize}
+        \item L'\textbf{attention} du CRNN se pose sur l'aboiement, sur chaque tic de l'horloge.
+        \item \textbf{Grad-CAM} sur le CRNN, dans la page Résultat.
+          Fidélité non encore mesurée : une indication, pas une preuve.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \small
+      \begin{tabular}{lcc}
+        \toprule
+        Modèle & $T$ & ECE avant $\to$ après \\
+        \midrule
+        CRNN sons & 0,786 & 0,066 $\to$ \textbf{0,016} \\
+        Whisper émotions & 1,109 & 0,030 $\to$ \textbf{0,022} \\
+        \bottomrule
+      \end{tabular}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 22
+\begin{frame}{Où le modèle se trompe : bruit et genre}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \small
+      \begin{tabular}{lcc}
+        \toprule
+        Bruit & F1 émotions & WER \\
+        \midrule
+        Propre & 0,745 & 24,9\,\% \\
+        SNR 20 dB & 0,698 & 26,2\,\% \\
+        SNR 10 dB & 0,610 & 32,3\,\% \\
+        SNR 0 dB & 0,436 & 61,6\,\% \\
+        \bottomrule
+      \end{tabular}
+      \medskip
+      \begin{itemize}
+        \item La transcription résiste mieux que l'émotion.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \image[0.5]{fig_emotions_gender}
+      \begin{itemize}
+        \item Émotions des femmes mieux reconnues (7 à 14 points).
+        \item Sur CaFE, l'écart disparaît : effet des acteurs ? Non testé.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Conclusion}
+% =====================================================================
+
+% 23
+\begin{frame}{Ce qu'il faut retenir}
+  \begin{enumerate}
+    \item \textbf{Sur les sons}, un CRNN de 0,7 M paramètres égale Whisper, 50 fois plus vite.
+    \item \textbf{Sur les émotions}, les encodeurs pré-entraînés gagnent ; en français,
+      seul le multilingue mHuBERT tient.
+    \item \textbf{L'application} tourne en direct sur un portable ordinaire, calibre ses
+      probabilités, explique ses décisions et demande le consentement.
+  \end{enumerate}
+  \medskip
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Limites}
+      \begin{itemize}\small
+        \item Émotions jouées, presque toutes en anglais.
+        \item Peu de voix camerounaises dans les tests.
+        \item Précision du direct et fidélité de Grad-CAM non mesurées.
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{Perspectives}
+      \begin{itemize}\small
+        \item Servir mHuBERT pour les émotions en français.
+        \item Un corpus d'émotions en français d'Afrique.
+        \item Distiller la famille B pour le temps réel.
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% 24
+\begin{frame}[plain]
+  \centering\vfill
+  {\color{ecbleu}\Huge\bfseries Merci}\par\bigskip
+  {\Large Vos questions}\par\bigskip
+  {\small\color{ecgris}\texttt{github.com/mentalist011101/TP\_SIGNAL\_DS}}
+  \vfill
+\end{frame}
+
+% =====================================================================
+% Annexes : montrées seulement si une question les appelle
+% =====================================================================
+\appendix
+
+% A1
+\begin{frame}{Annexe A1 — STFT, Mel et MFCC}
+  \begin{align*}
+    X(t,k) &= \sum_{n=0}^{N-1} x[n+tH]\, w[n]\, e^{-2i\pi kn/N},
+      \qquad N = 400,\; H = 160 \\
+    m(f) &= 2595 \log_{10}\!\left(1 + \frac{f}{700}\right) \\
+    L(t,b) &= 10 \log_{10} \max\!\big(M(t,b),\, 10^{-10}\big) \\
+    c(t,j) &= \lambda_j \sum_{b=0}^{B-1} L(t,b)\,
+      \cos\!\left(\frac{\pi j\,(b + 1/2)}{B}\right), \qquad j < 40
+  \end{align*}
+\end{frame}
+
+% A2
+\begin{frame}{Annexe A2 — Grad-CAM et McNemar}
+  \begin{columns}[T]
+    \begin{column}{0.5\textwidth}
+      \textbf{Grad-CAM}
+      \[ \alpha_k^c = \frac{1}{Z}\sum_{i,j}\frac{\partial y^c}{\partial A^k_{ij}},
+         \qquad L^c = \mathrm{ReLU}\Big(\sum_k \alpha_k^c A^k\Big) \]
+      Appliqué au 4\textsuperscript{e} bloc du CRNN, puis agrandi à la taille du
+      spectrogramme.
+    \end{column}
+    \begin{column}{0.5\textwidth}
+      \textbf{McNemar}
+      \[ \chi^2 = \frac{(|b - c| - 1)^2}{b + c} \]
+      $b$ : seul le modèle 1 a raison ; $c$ : seul le modèle 2. Test exact sous
+      25 désaccords.
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% A3
+\begin{frame}{Annexe A3 — Découpage des émotions par acteur}
+  \begin{center}
+    \begin{tabular}{lllll}
+      \toprule
+      Jeu & Acteurs & Entraînement & Validation & Test \\
+      \midrule
+      CREMA-D & 91 (48 H, 43 F) & 63 (34 H, 29 F) & 14 (7 H, 7 F) & 14 (7 H, 7 F) \\
+      RAVDESS & 24 (12 H, 12 F) & 16 (8 H, 8 F) & 4 (2 H, 2 F) & 4 (2 H, 2 F) \\
+      \bottomrule
+    \end{tabular}
+  \end{center}
+  \begin{itemize}
+    \item Validation et test : $n = \mathrm{round}(0{,}15\cdot A / 2)$ acteurs de chaque genre.
+    \item Tirage unique, graine 42, résultat versionné dans \texttt{data/splits/}.
+  \end{itemize}
+\end{frame}
+
+% A4
+\begin{frame}{Annexe A4 — Le direct : fenêtre de 2 s toutes les 0,5 s}
+  \image[0.85]{uml-sequence-flux-micro}
+\end{frame}
+
+% A5
+\begin{frame}{Annexe A5 — Déploiement}
+  \image[0.85]{uml-deploiement}
+\end{frame}
+
+% A6
+\begin{frame}{Annexe A6 — Ce que garde la base de données}
+  \image[0.85]{uml-mcd-historique}
+\end{frame}
+
+% A7
+\begin{frame}{Annexe A7 — Le débruitage dégrade les résultats}
+  \image[0.8]{fig_denoising_ablation}
+\end{frame}
+
+\end{document}
