@@ -288,7 +288,8 @@
         \node[app,below=of c] (d) {Somme pondérée apprise des couches};
         \node[app,below=of d] (e) {MLP, 256 neurones};
         \node[box,below=of e] (f) {Probabilités calibrées};
-        \foreach \x/\y in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\x)--(\y);
+        \draw[arr] (a)--(b); \draw[arr] (b)--(c); \draw[arr] (c)--(d);
+        \draw[arr] (d)--(e); \draw[arr] (e)--(f);
       \end{tikzpicture}
     \end{column}
     \begin{column}{0.5\textwidth}
